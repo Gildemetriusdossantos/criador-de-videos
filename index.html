@@ -1,0 +1,114 @@
+// ✅ PROJETO PRONTO PARA GITHUB (FRONTEND + BACKEND SEPARADO)
+// ================= FRONTEND (GitHub Pages ✅) =================
+// Salve como: index.html (pode subir direto no GitHub Pages)
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8" />
+  <title>IA Vídeos</title>
+</head>
+<body>
+  <h1>🎬 Gerador IA de Vídeos</h1>
+  <textarea id="desc" placeholder="Descreva o vídeo"></textarea><br><br>
+  <button onclick="gerar()">Gerar Vídeo</button>
+  <p id="status"></p>
+  <video id="video" controls width="400"></video>
+  <script>
+    async function gerar(){
+      document.getElementById("status").innerText = "Gerando...";
+      try{
+        const res = await fetch("https://SEU_BACKEND.onrender.com/api/video",{
+          method:"POST",
+          headers:{"Content-Type":"application/json"},
+          body:JSON.stringify({desc:document.getElementById("desc").value})
+        });
+
+
+        const d = await res.json();
+        document.getElementById("video").src = d.url;
+        document.getElementById("status").innerText = "✅ Pronto";
+      }catch{
+        document.getElementById("status").innerText = "❌ Erro";
+      }
+    }
+  </script>
+</body>
+</html>
+
+
+
+
+// ================= BACKEND (DEPLOY ONLINE) =================
+// Salve como: server.js (subir no Render / Railway / VPS)
+
+
+import express from "express";
+import fetch from "node-fetch";
+import fs from "fs";
+import { exec } from "child_process";
+import cors from "cors";
+const app = express();
+app.use(express.json());
+app.use(cors());
+// 🔑 COLOQUE SUAS KEYS (NUNCA NO FRONTEND)
+const OPENAI=process.env.OPENAI;
+const STABILITY=process.env.STABILITY;
+const VOICE=process.env.VOICE;
+
+
+app.post("/api/video", async (req,res)=>{
+  const {desc}=req.body;
+
+  try{
+    // roteiro
+    const g=await fetch("https://api.openai.com/v1/chat/completions",{
+      method:"POST",
+      headers:{"Content-Type":"application/json",Authorization:`Bearer ${OPENAI}`},
+      body:JSON.stringify({model:"gpt-4.1-mini",messages:[{role:"user",content:desc}]})
+    });
+    const txt=(await g.json()).choices[0].message.content;
+
+
+    // imagem
+    const i=await fetch("https://api.stability.ai/v2beta/stable-image/generate/core",{
+      method:"POST",
+      headers:{Authorization:`Bearer ${STABILITY}`},
+      body:JSON.stringify({prompt:desc})
+    });
+    fs.writeFileSync("img.png",Buffer.from(await i.arrayBuffer()));
+
+
+    // áudio
+    const a=await fetch("https://api.elevenlabs.io/v1/text-to-speech/EXAVITQu4vr4xnSDxMaL",{
+      method:"POST",
+      headers:{"xi-api-key":VOICE,"Content-Type":"application/json"},
+      body:JSON.stringify({text:txt})
+    });
+    fs.writeFileSync("aud.mp3",Buffer.from(await a.arrayBuffer()));
+
+
+    // vídeo
+    await new Promise(r=>exec("ffmpeg -loop 1 -i img.png -i aud.mp3 -t 20 out.mp4",()=>r()));
+
+
+    res.json({url:"https://SEU_BACKEND.onrender.com/out.mp4"});
+
+
+  }catch(e){
+    console.log(e);
+    res.status(500).send("erro");
+  }
+});
+
+app.use(express.static("."));
+app.listen(3001);
+
+
+
+
+// ================= DEPLOY PROFISSIONAL =================
+/*
+
+
+
+*/
